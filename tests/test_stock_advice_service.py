@@ -1,8 +1,19 @@
 from copy import deepcopy
+from dataclasses import replace
+import json
+import time
+from types import SimpleNamespace
+from unittest.mock import Mock
 
+import httpx
+from openai import APIConnectionError
 import pytest
 
-from src.services.stock_advice_service import generate_stock_advice, generate_stock_comparison_advice
+from src.config.settings import settings
+from src.services import stock_advice_service as service
+from src.services.stock_advice_service import (
+    generate_stock_advice, generate_stock_advice_by_llm, generate_stock_comparison_advice,
+)
 
 
 # 주가·뉴스를 응답 템플릿에 넣을 최소 컨텍스트 제공
@@ -83,3 +94,100 @@ def test_comparison_requires_matching_periods():
     second["stock_trend"] = {"stock_name": "SK하이닉스", "base_date": "2026-11-02", "recent_days": 5,
                              "recent_change_rate": 2}
     assert "상대 흐름을 확정하지 않았습니다" in generate_stock_comparison_advice([first, second])
+
+
+# 실제 API 호출 없이 응답 생성 전용 클라이언트 제공
+@pytest.fixture
+def advice_client():
+    client = Mock()
+    client.with_options.return_value = client
+    client.responses.create.return_value = SimpleNamespace(status="completed", output_text="  분석 응답\n")
+    return client
+
+
+# 단일·복수 컨텍스트의 근거를 보존하고 실행 이력은 제외하며 입력은 변경하지 않음
+@pytest.mark.parametrize("count", [1, 2])
+def test_llm_advice_uses_contexts_and_existing_model_settings(advice_client, count):
+    context = _context([{"title": "기사", "content": "원문 본문", "published_date": "2026-11-01",
+                         "url": "https://example.test/article"}])
+    context.update(issues=["추가 조회 실패"], processing_notices=["반복 종료"],
+                   discovery_candidate={"selection_reason": "사업 근거"},
+                   news_search_status="found", agent_history=[{"reason": "제외할 실행 이력"}])
+    contexts = [deepcopy(context) for _ in range(count)]
+    before = deepcopy(contexts)
+    config = replace(settings, openai_api_key=None, openai_model="gpt-5-mini", openai_reasoning="low")
+
+    assert generate_stock_advice_by_llm(contexts, app_settings=config, client=advice_client) == "분석 응답"
+
+    request = advice_client.responses.create.call_args.kwargs
+    payload = json.loads(request["input"])
+    assert len(payload["contexts"]) == count
+    for item in payload["contexts"]:
+        assert item["stock"] == context["stock"]
+        assert item["news"] == context["news"]
+        assert item["issues"] == context["issues"]
+        assert item["processing_notices"] == context["processing_notices"]
+        assert item["discovery_candidate"] == context["discovery_candidate"]
+        assert "agent_history" not in item
+    assert request["model"] == "gpt-5-mini" and request["reasoning"] == {"effort": "low"}
+    assert request["instructions"] == service.ADVICE_INSTRUCTIONS
+    assert "change_rate" in request["instructions"] and "positive/neutral/negative" in request["instructions"]
+    assert request["store"] is False and "tools" not in request
+    assert advice_client.with_options.call_args.kwargs["max_retries"] == 0
+    assert contexts == before
+
+
+def test_llm_advice_omits_reasoning_for_unsupported_model(advice_client):
+    config = replace(settings, openai_model="gpt-4o")
+    generate_stock_advice_by_llm([_context()], app_settings=config, client=advice_client)
+    assert "reasoning" not in advice_client.responses.create.call_args.kwargs
+
+
+@pytest.mark.parametrize("contexts", [None, [], {}, [None], [{}]])
+def test_llm_advice_rejects_invalid_contexts(advice_client, contexts):
+    with pytest.raises(ValueError, match="requires contexts"):
+        generate_stock_advice_by_llm(contexts, client=advice_client)
+    advice_client.responses.create.assert_not_called()
+
+
+def test_llm_advice_requires_api_key(monkeypatch):
+    factory = Mock()
+    monkeypatch.setattr(service, "_get_advice_client", factory)
+    with pytest.raises(ValueError, match="OPENAI_API_KEY"):
+        generate_stock_advice_by_llm([_context()], app_settings=replace(settings, openai_api_key=None))
+    factory.assert_not_called()
+
+
+@pytest.mark.parametrize("status, text", [("incomplete", "미완료 응답"), ("completed", ""),
+                                         ("completed", "  "), ("completed", None)])
+def test_llm_advice_rejects_incomplete_or_empty_response(advice_client, status, text):
+    advice_client.responses.create.return_value = SimpleNamespace(status=status, output_text=text)
+    with pytest.raises(ValueError, match="completed nonempty response"):
+        generate_stock_advice_by_llm([_context()], client=advice_client)
+
+
+def test_llm_advice_api_error_is_sanitized(advice_client):
+    advice_client.responses.create.side_effect = APIConnectionError(
+        message="private API detail", request=httpx.Request("POST", "https://example.test"),
+    )
+    with pytest.raises(ValueError, match="APIConnectionError") as caught:
+        generate_stock_advice_by_llm([_context()], client=advice_client)
+    assert "private API detail" not in str(caught.value)
+
+
+def test_llm_advice_expired_deadline_blocks_request(advice_client):
+    with pytest.raises(TimeoutError):
+        generate_stock_advice_by_llm([_context()], client=advice_client, deadline=time.monotonic() - 1)
+    advice_client.responses.create.assert_not_called()
+
+
+def test_llm_advice_client_is_reused(monkeypatch):
+    service._get_advice_client.cache_clear()
+    factory = Mock()
+    monkeypatch.setattr(service, "OpenAI", factory)
+    monkeypatch.setattr(service.atexit, "register", Mock())
+    try:
+        assert service._get_advice_client("test-key") is service._get_advice_client("test-key")
+        factory.assert_called_once_with(api_key="test-key", max_retries=0, timeout=20.0)
+    finally:
+        service._get_advice_client.cache_clear()

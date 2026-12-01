@@ -158,7 +158,6 @@ data/
     financials/                      # 전처리된 재무 데이터
 
   chunks/
-    news/                            # 청킹된 뉴스 문서
     reports/                         # 청킹된 리포트 문서
     disclosures/                     # 청킹된 공시 문서
     financials/                      # 청킹된 재무 문서
@@ -168,24 +167,16 @@ src/
 
   domain/
     __init__.py
-    stock_models.py                  # 주가 데이터 구조
-    news_models.py                   # 뉴스 데이터 구조
     embedding_models.py              # 임베딩 결과 데이터 구조
     search_models.py                 # 검색 결과, Hybrid Search 결과 구조
-    advice_models.py                 # 질문 분석 결과, 최종 응답 구조
 
   collectors/
     __init__.py
-    stock_collector.py         # 주가/시세 데이터 수집
-    news_collector.py                # 뉴스 데이터 수집
     report_collector.py              # 증권사 리포트/전망 데이터 수집
     disclosure_collector.py          # 공시 데이터 수집
 
   data_loaders/
     __init__.py
-    sample_stock_loader.py           # data/sample/sample_stocks.json 읽기
-    sample_news_loader.py            # data/sample/sample_news.json 읽기
-    sample_report_loader.py          # data/sample/sample_reports.json 읽기
     json_document_loader.py          # JSON 문서 로딩 공통 기능
 
   preprocessing/
