@@ -10,3 +10,15 @@ git_ragStockAdvisor.code-workspace
 # Python
 __pycache__/
 *.py[cod]
+
+# Web
+# 설치된 외부 패키지
+frontend/node_modules/
+# 배포용 빌드 결과 (npm run build로 재생성 가능)
+frontend/dist/
+# 테스트 스크린샷·실행 로그 등 임시 결과
+frontend/test-results/
+# Playwright가 생성하는 테스트 보고서
+frontend/playwright-report/
+# Playwright 테스트 산출물
+frontend/playwright-results/

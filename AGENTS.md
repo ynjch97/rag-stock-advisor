@@ -113,6 +113,21 @@ src/
     stock_discovery_service.py      # 기업 후보 추출 -> 기준정보 코드 매핑
                                     # 중복 제거, 실제 인용 검증
     execution_budget.py             # Agent 처리의 남은 시간 확인, HTTP 요청 시간 제한
+
+  web/
+    __init__.py
+    chat_api.py                     # FastAPI 앱, 질문·중지 API, 빌드된 웹 페이지 제공
+    chat_runner.py                  # 별도 프로세스에서 workflow 실행·중지·정리, 동시 실행 제한
+  
+frontend/
+  main.html                         # 웹 페이지의 HTML, React가 표시될 root 영역
+  package.json                      # 필요한 패키지 목록과 실행 명령(build, test 등)을 정의
+  package-lock.json                 # 설치한 패키지와 하위 의존성 버전 기록
+  vite.config.js                    # 프런트엔드 개발 서버/빌드 설정, /api 요청을 FastAPI로 전달
+  playwright.config.js              # 브라우저 테스트 환경, 화면 크기, 결과 저장 경로 설정
+  src/
+    main.jsx                        # React 채팅 화면, 질문 전송/중지/대화 표시/Markdown 렌더링
+    styles.css                      # 화면의 스타일 정의
 ```
 
 # 개발 완료 시 예상 질문 유형
