@@ -5,7 +5,10 @@ from src.parsers.stock_question_parser import parse_stock_question
 from src.services import stock_discovery_service as s
 
 
-QUESTION = "우리로 주가 분석"
+QUESTION = "현대차 주가 분석"
+# QUESTION = "반도체 소재 관련주 3개만 추천해줘"
+# QUESTION = "삼전이랑 하이닉스 종목 비교해줘"
+# QUESTION = "유진로봇 주가 전망"
 
 
 # 질문 분석 결과인 ParsedQuestion 조회 + 검색된 후보 목록 조회 (실제 API 비용 발생)
