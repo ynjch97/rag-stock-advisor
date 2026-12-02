@@ -19,7 +19,7 @@ from src.agents.stock_advisor_agent import decide_next_action
 from src.app.rag_indexing_workflow import collect_and_index_news
 from src.preprocessing.stock_preprocessor import load_latest_stock_trend
 from src.search.hybrid_search import search_news_hybrid
-from src.services.stock_advice_service import generate_stock_advice, generate_stock_comparison_advice
+from src.services.stock_advice_service import generate_stock_advice_by_llm
 from src.services.stock_context_service import StockContext, attach_agent_results, build_stock_context, recent_news_collections
 from src.services.execution_budget import deadline_http_client, remaining_timeout
 from src.services.stock_discovery_service import discover_theme_stocks, merge_discovery_candidates
@@ -71,7 +71,7 @@ def run_stock_advice_workflow(question: str, app_settings: Settings = settings) 
         contexts = _analyze_stocks(parsed_question, app_settings)
     if not contexts:
         return "분석할 종목을 확인하지 못했습니다."
-    answer = generate_stock_advice(contexts[0]) if len(contexts) == 1 else generate_stock_comparison_advice(contexts)
+    answer = generate_stock_advice_by_llm(contexts, app_settings=app_settings)
     if parsed_question.intent == "stock_discovery":
         return (f"검증된 검토 후보 {len(contexts)}개입니다. "
                 "최종 추천 종목 선정 전 단계입니다.\n\n" + answer)

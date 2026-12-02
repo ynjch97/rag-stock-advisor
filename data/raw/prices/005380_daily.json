@@ -58,5 +58,65 @@
     "volume": 649455,
     "change_rate": 0.38,
     "change_price": 1000
+  },
+  {
+    "stock_name": "현대차",
+    "stock_code": "005380",
+    "base_date": "2026-11-26",
+    "open": 269500,
+    "high": 275500,
+    "low": 258000,
+    "close": 259500,
+    "volume": 654224,
+    "change_rate": -2.26,
+    "change_price": -6000
+  },
+  {
+    "stock_name": "현대차",
+    "stock_code": "005380",
+    "base_date": "2026-11-27",
+    "open": 261000,
+    "high": 271000,
+    "low": 259500,
+    "close": 270500,
+    "volume": 638551,
+    "change_rate": 4.24,
+    "change_price": 11000
+  },
+  {
+    "stock_name": "현대차",
+    "stock_code": "005380",
+    "base_date": "2026-11-30",
+    "open": 274500,
+    "high": 282500,
+    "low": 272000,
+    "close": 281000,
+    "volume": 1053165,
+    "change_rate": 3.88,
+    "change_price": 10500
+  },
+  {
+    "stock_name": "현대차",
+    "stock_code": "005380",
+    "base_date": "2026-12-01",
+    "open": 281500,
+    "high": 284500,
+    "low": 277000,
+    "close": 281500,
+    "volume": 837672,
+    "change_rate": 0.18,
+    "change_price": 500
+  },
+  {
+    "stock_name": "현대차",
+    "stock_code": "005380",
+    "base_date": "2026-12-02",
+    "open": 283000,
+    "high": 286000,
+    "low": 269000,
+    "close": 270500,
+    "volume": 984524,
+    "change_rate": -3.91,
+    "change_price": -11000
   }
 ]

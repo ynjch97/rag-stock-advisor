@@ -11,6 +11,7 @@ from src.config.settings import settings
 from src.domain.advice_models import (AgentDecision, AgentExecutionRecord, ParsedQuestion, StockDiscoveryCandidate,
                                       StockDiscoveryCriteria, StockDiscoveryEvidence)
 from src.services.stock_context_service import build_stock_context
+from src.services.stock_advice_service import generate_stock_advice, generate_stock_comparison_advice
 
 
 # 발굴·주가·임베딩을 모두 대체하고 실제 workflow·컨텍스트 조립만 실행
@@ -61,7 +62,7 @@ def environment(monkeypatch):
     builder, collector, agent = Mock(side_effect=build), Mock(side_effect=collect), Mock(side_effect=decide)
     search = Mock(side_effect=lambda query, **kwargs: [{"title": "종목별 근거", "content": "근거 본문",
         "url": f"https://example.test/stock/{kwargs['stock_code']}", "published_date": "2026-11-17"}])
-    generator = Mock(wraps=workflow.generate_stock_comparison_advice)
+    generator = Mock(side_effect=lambda contexts, **kwargs: generate_stock_comparison_advice(contexts))
     monkeypatch.setattr(workflow, "parse_stock_question", Mock(return_value=parsed))
     monkeypatch.setattr(workflow, "discover_theme_stocks", discover)
     monkeypatch.setattr(workflow, "_build_analysis_context", builder)
@@ -70,7 +71,7 @@ def environment(monkeypatch):
     monkeypatch.setattr(workflow, "search_news_hybrid", search)
     monkeypatch.setattr(workflow, "_missing_news_index", Mock(return_value=False))
     monkeypatch.setattr(workflow, "_read_news_collections", lambda code, config: list(collections.get(code, [])))
-    monkeypatch.setattr(workflow, "generate_stock_comparison_advice", generator)
+    monkeypatch.setattr(workflow, "generate_stock_advice_by_llm", generator)
     return dict(parsed=parsed, candidates=candidates, config=config, collection=collection, discover=discover,
                 builder=builder, collector=collector, agent=agent, search=search, generator=generator, collections=collections)
 
@@ -83,6 +84,7 @@ def test_all_candidates_use_shared_analysis(environment):
     assert env["collector"].call_count == env["builder"].call_count == env["search"].call_count == 3
     assert env["agent"].call_count == 7  # 발굴 1 + 각 후보 수집·응답 2
     contexts = env["generator"].call_args.args[0]
+    env["generator"].assert_called_once_with(contexts, app_settings=env["config"])
     assert len(contexts) == 3
     for context in contexts:
         assert context["question"]["stocks"] == []
@@ -116,7 +118,7 @@ def test_unchanged_evidence_is_reported_as_processing_notice(environment):
     notice = "추가 기사·근거가 늘지 않아 반복 조사를 종료했습니다."
     assert context["processing_notices"] == [notice]
     assert context["issues"] == [] and result["notes"] == []
-    answer = workflow.generate_stock_advice(context)
+    answer = generate_stock_advice(context)
     assert f"처리 안내:\n- {notice}" in answer
     assert "데이터 확인 한계:" not in answer
     assert env["agent"].call_count == 1
@@ -225,6 +227,7 @@ def test_empty_or_failed_discovery(environment, failure):
     assert "private-response" not in answer
     env["builder"].assert_not_called()
     env["collector"].assert_not_called()
+    env["generator"].assert_not_called()
 
 
 # 추가 페이지 실패 시 이전 검증 후보를 유지하고 후보별 분석은 새 예산으로 진행

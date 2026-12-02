@@ -430,5 +430,65 @@
     "volume": 36539397,
     "change_rate": -8.8,
     "change_price": -16100
+  },
+  {
+    "stock_name": "삼성전자",
+    "stock_code": "005930",
+    "base_date": "2026-11-26",
+    "open": 170600,
+    "high": 176700,
+    "low": 170600,
+    "close": 171500,
+    "volume": 23720172,
+    "change_rate": 2.82,
+    "change_price": 4700
+  },
+  {
+    "stock_name": "삼성전자",
+    "stock_code": "005930",
+    "base_date": "2026-11-27",
+    "open": 172700,
+    "high": 179900,
+    "low": 169000,
+    "close": 179400,
+    "volume": 23563543,
+    "change_rate": 4.61,
+    "change_price": 7900
+  },
+  {
+    "stock_name": "삼성전자",
+    "stock_code": "005930",
+    "base_date": "2026-11-30",
+    "open": 182600,
+    "high": 191700,
+    "low": 181000,
+    "close": 191100,
+    "volume": 35827592,
+    "change_rate": 6.52,
+    "change_price": 11700
+  },
+  {
+    "stock_name": "삼성전자",
+    "stock_code": "005930",
+    "base_date": "2026-12-01",
+    "open": 192300,
+    "high": 198700,
+    "low": 189200,
+    "close": 194800,
+    "volume": 29814682,
+    "change_rate": 1.94,
+    "change_price": 3700
+  },
+  {
+    "stock_name": "삼성전자",
+    "stock_code": "005930",
+    "base_date": "2026-12-02",
+    "open": 196000,
+    "high": 202500,
+    "low": 191600,
+    "close": 192000,
+    "volume": 27621468,
+    "change_rate": -1.44,
+    "change_price": -2800
   }
 ]

@@ -13,6 +13,7 @@ from src.config.settings import settings
 from src.domain.stock_models import DailyStock, RealtimeStock, StockTrend
 from src.domain.advice_models import AgentDecision, ParsedQuestion, ParsedStock, QueryPeriod, StockDiscoveryCriteria
 from src.parsers.llm_question_analyzer import QuestionAnalysis
+from src.services.stock_advice_service import generate_stock_advice, generate_stock_comparison_advice
 
 
 # 기존 workflow 테스트는 OpenAI 응답만 모의하여 외부 호출 방지
@@ -38,6 +39,14 @@ def question_analysis(monkeypatch):
         })
 
     monkeypatch.setattr("src.parsers.stock_question_parser.analyze_stock_question", analyze)
+
+    # workflow 테스트에서는 유료 응답 생성을 대체하고 기존 근거 전달 검증을 유지
+    def generate(contexts, **kwargs):
+        return generate_stock_advice(contexts[0]) if len(contexts) == 1 else generate_stock_comparison_advice(contexts)
+
+    generator = Mock(side_effect=generate)
+    monkeypatch.setattr(workflow, "generate_stock_advice_by_llm", generator)
+    return generator
 
 
 # 실제 뉴스 API·임베딩 호출을 막고 모의 수집 결과에 맞는 저장 일봉 제공
@@ -80,9 +89,30 @@ def test_run_stock_advice_workflow_generates_answer(monkeypatch, saved_daily_pri
     saved_daily_prices_and_news.assert_not_called()
 
 
+# 샘플 주가도 최종 답변은 LLM 함수를 한 번 호출하고 반환 문구를 그대로 사용
+def test_workflow_returns_llm_response(question_analysis):
+    question_analysis.side_effect = None
+    question_analysis.return_value = "LLM이 생성한 분석 응답"
+    config = replace(settings, stock_api_provider="sample")
+
+    assert run_stock_advice_workflow("삼성전자 전망", config) == "LLM이 생성한 분석 응답"
+
+    question_analysis.assert_called_once_with(ANY, app_settings=config)
+    assert len(question_analysis.call_args.args[0]) == 1
+    assert question_analysis.call_args.args[0][0]["stock"]["stock_name"] == "삼성전자"
+
+
+# LLM 생성 실패를 기존 템플릿 성공 응답으로 숨기지 않음
+def test_workflow_propagates_llm_generation_error(question_analysis):
+    question_analysis.side_effect = ValueError("OpenAI advice request failed")
+    with pytest.raises(ValueError, match="OpenAI advice request failed"):
+        run_stock_advice_workflow("삼성전자 전망", replace(settings, stock_api_provider="sample"))
+    question_analysis.assert_called_once()
+
+
 # 실제 조회 분기의 현재가·종가·추세 전달과 등락률 비노출 검증
 @pytest.mark.parametrize("realtime", [True, False])
-def test_toss_workflow_passes_price_and_trend(monkeypatch, realtime, saved_daily_prices_and_news):
+def test_toss_workflow_passes_price_and_trend(monkeypatch, realtime, saved_daily_prices_and_news, question_analysis):
     monkeypatch.setattr(
         "src.parsers.stock_question_parser.load_stock_references",
         lambda: [{"stock_name": "두산에너빌리티", "stock_code": "034020", "market": "KOSPI"}],
@@ -99,16 +129,16 @@ def test_toss_workflow_passes_price_and_trend(monkeypatch, realtime, saved_daily
     )
     collector = Mock(return_value=price)
     loader = Mock(return_value=trend)
-    generator = Mock(wraps=workflow.generate_stock_advice)
+    generator = question_analysis
     monkeypatch.setattr(workflow, "collect_stock_price", collector)
     monkeypatch.setattr(workflow, "load_latest_stock_trend", loader)
-    monkeypatch.setattr(workflow, "generate_stock_advice", generator)
     monkeypatch.setattr(workflow, "load_latest_sample_stock", Mock(side_effect=AssertionError("No sample price fallback")))
     config = replace(settings, stock_api_provider="toss")
     answer = run_stock_advice_workflow("두산에너빌리티 최근 3거래일 사도 될까?", config)
     collector.assert_called_once_with("두산에너빌리티", "034020", app_settings=config, recent_days=3, http_client=ANY)
     loader.assert_called_once_with("034020", 3, base_date="2026-10-23")
-    context = generator.call_args.args[0]
+    context = generator.call_args.args[0][0]
+    generator.assert_called_once_with(ANY, app_settings=config)
     assert context["stock"]["current_price"] == 58900
     assert context["stock"]["change_rate"] == -3.76
     assert context["stock_trend"]["recent_change_rate"] == -5.5
@@ -245,7 +275,7 @@ def test_multiple_stocks_are_passed_to_collectors(monkeypatch):
     (QueryPeriod(), True, "정확한 종목명을 알려주세요."),
     (QueryPeriod("date_range", None, "2026-09-26", "2026-10-26"), False, "최근 몇 거래일"),
 ])
-def test_query_clarification_stops_execution(monkeypatch, period, clarification, expected):
+def test_query_clarification_stops_execution(monkeypatch, period, clarification, expected, question_analysis):
     parsed = ParsedQuestion(
         "질문", (ParsedStock("삼전", "삼성전자", "005930"),),
         "general_analysis", period, clarification, "정확한 종목명을 알려주세요.",
@@ -255,11 +285,12 @@ def test_query_clarification_stops_execution(monkeypatch, period, clarification,
     monkeypatch.setattr(workflow, "collect_stock_price", collector)
     assert expected in run_stock_advice_workflow("질문", replace(settings, stock_api_provider="toss"))
     collector.assert_not_called()
+    question_analysis.assert_not_called()
 
 
 # 현재 의도들은 주가·뉴스가 모두 필요하며 비교 의도는 두 종목을 같은 조건으로 조회
 @pytest.mark.parametrize("intent", ["buy_opinion", "rise_reason", "decline_reason", "comparison_reason", "general_analysis"])
-def test_intents_connect_actual_news_and_response(monkeypatch, saved_daily_prices_and_news, intent):
+def test_intents_connect_actual_news_and_response(monkeypatch, saved_daily_prices_and_news, intent, question_analysis):
     stocks = (ParsedStock("삼성전자", "삼성전자", "005930"),)
     if intent == "comparison_reason":
         stocks += (ParsedStock("SK하이닉스", "SK하이닉스", "000660", "comparison"),)
@@ -286,17 +317,16 @@ def test_intents_connect_actual_news_and_response(monkeypatch, saved_daily_price
     saved_daily_prices_and_news.side_effect = search
     sample = Mock(side_effect=AssertionError("Actual workflow must not use sample news"))
     monkeypatch.setattr(workflow, "load_recent_sample_news", sample)
-    generator = Mock(wraps=workflow.generate_stock_advice)
-    comparison = Mock(wraps=workflow.generate_stock_comparison_advice)
-    monkeypatch.setattr(workflow, "generate_stock_advice", generator)
-    monkeypatch.setattr(workflow, "generate_stock_comparison_advice", comparison)
+    generator = question_analysis
     answer = run_stock_advice_workflow(parsed.original_question, replace(settings, stock_api_provider="toss"))
     assert collector.call_count == saved_daily_prices_and_news.call_count == len(stocks)
     for call in saved_daily_prices_and_news.call_args_list:
         assert call.args[0] == parsed.original_question
         assert call.kwargs["start_date"] == "2026-10-19"
         assert call.kwargs["end_date"] == "2026-10-23"
-    contexts = comparison.call_args.args[0] if len(stocks) > 1 else [generator.call_args.args[0]]
+    generator.assert_called_once()
+    contexts = generator.call_args.args[0]
+    assert len(contexts) == len(stocks)
     for context in contexts:
         assert context["summary"] == {"news_count": 1, "news_chunk_count": 2}
         assert context["news"][0]["hybrid_score"] == 1
@@ -360,7 +390,7 @@ def test_discovery_stops_before_candidate_execution(monkeypatch, saved_daily_pri
 
 
 # 실제 검색 예외를 정상 0건과 구분하고 Agent가 과거 수집 이력으로 잘못 설명하지 않음
-def test_search_error_remains_distinct_from_empty_news(monkeypatch, saved_daily_prices_and_news):
+def test_search_error_remains_distinct_from_empty_news(monkeypatch, saved_daily_prices_and_news, question_analysis):
     parsed = ParsedQuestion("SK하이닉스 최근 5거래일 분석", (ParsedStock("SK하이닉스", "SK하이닉스", "000660"),),
                             "general_analysis")
     monkeypatch.setattr(workflow, "parse_stock_question", Mock(return_value=parsed))
@@ -373,10 +403,9 @@ def test_search_error_remains_distinct_from_empty_news(monkeypatch, saved_daily_
     saved_daily_prices_and_news.side_effect = ValueError("private-index-error")
     agent = Mock(return_value=AgentDecision("stop", "이미 기사 0건이라 수집 불가"))
     monkeypatch.setattr(workflow, "decide_next_action", agent)
-    generator = Mock(wraps=workflow.generate_stock_advice)
-    monkeypatch.setattr(workflow, "generate_stock_advice", generator)
+    generator = question_analysis
     answer = run_stock_advice_workflow(parsed.original_question, replace(settings, stock_api_provider="toss"))
-    context = generator.call_args.args[0]
+    context = generator.call_args.args[0][0]
     assert context["news_search_status"] == "failed"
     assert context["availability"]["news_retryable"] is False
     assert agent.call_args.args[3] == [{"action": "stop"}]

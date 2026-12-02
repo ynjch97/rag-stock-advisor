@@ -12,6 +12,7 @@ from src.app.rag_indexing_workflow import collect_and_index_news
 from src.config.settings import settings
 from src.domain.advice_models import ParsedStock
 from src.indexing.news_indexer import load_news_indexes
+from src.services.stock_advice_service import generate_stock_advice_by_llm
 
 
 # 수집·전처리·청킹·실제 FAISS/BM25를 임시 경로에 실행하고 네트워크·임베딩만 대역 제공
@@ -147,6 +148,9 @@ def test_question_to_agent_collection_and_answer(environment, monkeypatch):
     # LLM 요청의 실제 상태에 따라 먼저 뉴스 수집, 다음에는 응답 결정
     def respond_agent(**options):
         data = json.loads(options["input"])
+        if "tools" not in options:
+            assert data["contexts"][0]["news"]
+            return SimpleNamespace(status="completed", output_text="반도체 매출 증가 https://example.test/1")
         missing = data["contexts"][0]["summary"]["news_count"] == 0
         decision = {"action": "collect_news" if missing else "respond", "reason": "뉴스 보충" if missing else "근거 확보",
                     "stock_code": "000660" if missing else None, "news_start": 1 if missing else None,
@@ -157,6 +161,8 @@ def test_question_to_agent_collection_and_answer(environment, monkeypatch):
     client.responses.create.side_effect = respond_agent
     monkeypatch.setattr(workflow, "decide_next_action", lambda *args, **options:
                         decide_next_action(*args, client=client, **options))
+    monkeypatch.setattr(workflow, "generate_stock_advice_by_llm", lambda contexts, **options:
+                        generate_stock_advice_by_llm(contexts, client=client, **options))
 
     # 수집은 HTTP 대역으로, 인덱싱과 검색은 실제 구현으로 실행
     def collect(stock, start_date, end_date, **options):
@@ -171,5 +177,5 @@ def test_question_to_agent_collection_and_answer(environment, monkeypatch):
     assert "반도체 매출 증가" in answer
     assert "https://example.test/1" in answer
     assert "뉴스 근거가 부족" not in answer
-    assert client.responses.create.call_count == 2
+    assert client.responses.create.call_count == 3  # Agent 수집·응답 판단 + 최종 LLM 응답
     assert client.embeddings.create.call_count == 2
