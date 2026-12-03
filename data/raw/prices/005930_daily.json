@@ -490,5 +490,17 @@
     "volume": 27621468,
     "change_rate": -1.44,
     "change_price": -2800
+  },
+  {
+    "stock_name": "삼성전자",
+    "stock_code": "005930",
+    "base_date": "2026-12-03",
+    "open": 193100,
+    "high": 202000,
+    "low": 192500,
+    "close": 200500,
+    "volume": 22889987,
+    "change_rate": 4.43,
+    "change_price": 8500
   }
 ]

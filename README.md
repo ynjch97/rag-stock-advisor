@@ -1,7 +1,8 @@
 # RAG Stock Advisor
 - 뉴스·전망·시세 데이터를 종합 분석하는 RAG 기반 주식 투자 의사결정 지원 시스템
-- 실행 : `python -X utf8 main.py --mode cli`
-- 상세 개발 로그 : `https://github.com/ynjch97/rag-stock-advisor/blob/main/docs/dev_log.md`
+- CLI 실행 : `python -X utf8 main.py --mode cli`
+- 웹 실행 : `python -X utf8 main.py --mode web`
+- 상세 개발 로그 : https://github.com/ynjch97/rag-stock-advisor/blob/main/docs/dev_log.md
 
 ## 1. 설계
 
@@ -512,6 +513,14 @@ curl.exe -s "https://openapi.tossinvest.com/api/v1/stocks/all?market=KOSDAQ" `
 - `change_rate`, `change_price` 는 분석에만 사용하고 사용자에게 표시하지 않음
 - 질문과 종목, 테마 등은 바로 식별 가능하도록 이모지나 Markdown 제목·굵은 글씨 등을 적절히 활용
 - 소제목마다 이모지를 활용하여 전체적인 구성을 파악하기 쉽도록 함
+
+## 5. 웹 화면
+
+### 5-1. 웹 화면 보기
+- 질문 : `다음 주에 삼성전자 매수해도 돼?`
+![](https://github.com/ynjch97/rag-stock-advisor/blob/main/docs/photo/261204_01.png?raw=true)
+![](https://github.com/ynjch97/rag-stock-advisor/blob/main/docs/photo/261204_02.png?raw=true)
+![](https://github.com/ynjch97/rag-stock-advisor/blob/main/docs/photo/261204_03.png?raw=true)
 
 <!--
 ```

@@ -8,5 +8,15 @@
     "up_days": 3,
     "down_days": 2,
     "trend": "최근 5거래일 하락"
+  },
+  {
+    "stock_name": "삼성전기",
+    "stock_code": "009150",
+    "base_date": "2026-12-03",
+    "recent_days": 5,
+    "recent_change_rate": 29.89,
+    "up_days": 5,
+    "down_days": 0,
+    "trend": "최근 5거래일 상승"
   }
 ]
